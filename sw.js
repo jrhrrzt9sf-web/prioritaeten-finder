@@ -1,4 +1,4 @@
-const CACHE='prioritaeten-shell-1';
+const CACHE='prioritaeten-shell-2';
 const ASSETS=['./','./index.html','./style.css','./app.mjs','./logic.mjs','./store.mjs','./api.mjs','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 const scope=self.registration.scope;
 const known=new Set(ASSETS.map(path=>new URL(path,scope).href));

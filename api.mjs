@@ -41,6 +41,10 @@ async function token() {
   return refreshing;
 }
 
+export async function signOut() {
+  await request('/auth/v1/logout?scope=local',{method:'POST',token:await token()});
+}
+
 export async function db(path, options={}) {
   return request('/rest/v1/'+path,{...options,token:await token()});
 }

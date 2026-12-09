@@ -5,3 +5,4 @@
 @media(max-width:680px){.top-inner,main{padding-inline:15px}.top-inner{min-height:65px}main{padding-top:25px}.grid{grid-template-columns:1fr;gap:12px}.card,.hero{padding:16px}.page-head{align-items:start}.page-head>.primary{white-space:nowrap;padding-inline:9px}.hero{min-height:180px}.account-label{display:none}.calendar{gap:2px}.day{min-height:52px;padding:2px}.day button{font-size:10px}.task{padding-inline:6px;gap:6px}.badge{font-size:11px}}
 @media print{.top,nav,#main,#toast,dialog button,dialog form{display:none!important}dialog[open]{position:static;display:block;width:100%;max-width:none;max-height:none;border:0;box-shadow:none;background:white;color:black}dialog::backdrop{background:white}}
 .category-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+#modal-message:not(:empty){margin-bottom:10px}

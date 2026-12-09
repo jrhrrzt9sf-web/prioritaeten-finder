@@ -1,5 +1,5 @@
 import {active,pending,ranking,findTasks,nextDate,csv,STATUS} from './logic.mjs';
-import {auth,db,rpc,storage,session,setSession} from './api.mjs';
+import {auth,db,rpc,storage,session,setSession,signOut} from './api.mjs';
 import {Store,uid} from './store.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -23,6 +23,8 @@ let toastTimer;
 const inviteParam = new URLSearchParams(location.search).get('einladung') || '';
 const assignments=[];
 function toast(message) {
+  const modalMessage=$('#modal-message');
+  if (dialog.open && modalMessage) modalMessage.textContent=message;
   $('#toast').textContent=message;
   clearTimeout(toastTimer);
   toastTimer=setTimeout(() => { $('#toast').textContent=''; },5000);
@@ -226,7 +228,7 @@ function render() {
   }
 }
 function modal(title, content) {
-  $('#dialog-content').innerHTML='<div class="section-head"><h2 id="modal-heading">'+h(title)+'</h2>'+button('Schließen','close')+'</div>'+content;
+  $('#dialog-content').innerHTML='<div class="section-head"><h2 id="modal-heading">'+h(title)+'</h2>'+button('Schließen','close')+'</div><p id="modal-message" class="error" role="status"></p>'+content;
   if (!dialog.open) dialog.showModal();
 }
 const field = (label,name,value='',type='text',extra='') => '<label>'+h(label)+'<input type="'+type+'" name="'+name+'" value="'+h(value)+'" '+extra+'></label>';
@@ -620,7 +622,7 @@ async function action(key) {
   if (name==='sync') await store.sync();
   if (name==='logout') {
     if (store.outbox.length) throw new Error('Synchronisiere ausstehende Änderungen oder löse die Konflikte vor dem Abmelden.');
-    try { await db('../auth/v1/logout',{method:'POST'}); } catch { /* Local sign-out also works offline. */ }
+    try { await signOut(); } catch { /* Local sign-out also works offline. */ }
     localStorage.removeItem(store.key);
     setSession(null);
     switchAccount();
