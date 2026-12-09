@@ -1,0 +1,14 @@
+name: Anwendung prüfen
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test tests/*.test.mjs
+      - run: node --check app.mjs && node --check api.mjs && node --check store.mjs && node --check sw.js
