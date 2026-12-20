@@ -10,5 +10,32 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: App-Version prüfen
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            exit 0
+          fi
+          if git diff --quiet "$BASE_SHA" HEAD -- '*.mjs' '*.js' '*.css' '*.html' '*.webmanifest' '*.png' supabase ':!tests'; then
+            exit 0
+          fi
+          previous=$(git show "$BASE_SHA:version.js" 2>/dev/null || true)
+          node --input-type=module - "$previous" <<'JS'
+          import assert from 'node:assert/strict';
+          import './version.js';
+          const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+          const current = globalThis.PF_VERSION;
+          assert.match(current, versionPattern);
+          const previous = process.argv[2].match(/'([^']+)'/)?.[1];
+          if (previous) {
+            assert.match(previous, versionPattern);
+            const oldParts = previous.split('.').map(Number);
+            const firstChange = current.split('.').map((part, index) => Number(part) - oldParts[index]).find(Boolean);
+            assert(firstChange > 0, 'Bei App-Änderungen die Versionsnummer in version.js erhöhen.');
+          }
+          JS
       - run: node --test tests/*.test.mjs
       - run: node --check app.mjs && node --check api.mjs && node --check store.mjs && node --check sw.js

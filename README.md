@@ -29,3 +29,7 @@ Das Schema liegt in [supabase/migrations](supabase/migrations). Der Client verwe
 Für einen Termin mit Alarm öffne die gespeicherte Aufgabe und wähle **In Apple Kalender übernehmen**. Die Kalenderdatei enthält einen Alarm für die eingegebene Uhrzeit. Importiere den Termin in einen Kalender, der Mitteilungen erlaubt. Bei Änderungen am Termin aktualisiere ihn auch im Kalender. App-eigene Erinnerungen erscheinen bei geöffneter App.
 
 Die aktuelle Ansicht einschließlich aktiver Filter wird unter **Listen → Liste drucken** für den Druck und PDF aufbereitet. Die Erklärung der Aufgabenfelder findest du unter **Profil → Hilfe zur App**.
+
+Unter **Heute** lässt sich nach Kategorie, Person und Prioritätenbereich filtern. In der Aufgabenmaske schiebt **Ganz oben anheften** die Aufgabe in der Übersicht vor die Vergleichsränge. Bei mehreren angehefteten Aufgaben steht die zuletzt angeheftete zuerst. Vergleichspunkte werden separat berechnet.
+
+Die installierte App zeigt ihre Versionsnummer unter **Profil**. Bei Änderungen am App-Code oder am Backend wird die Nummer in `version.js` erhöht. GitHub Actions prüft die Erhöhung, und der Service Worker nutzt die Versionsnummer für den Offline-Cache.

@@ -1,3 +1,4 @@
+import './version.js';
 import {active,pending,ranking,findTasks,nextDate,csv,STATUS} from './logic.mjs';
 import {auth,db,rpc,storage,session,setSession,signOut} from './api.mjs';
 import {Store,uid} from './store.mjs';
@@ -18,7 +19,7 @@ const formatReminder = value => new Date(value).toLocaleString('de-DE',{dateStyl
 const localDate = (date=new Date()) => [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
 const dialog = $('#dialog');
 const pages = {heute:'Heute',listen:'Listen',vergleich:'Vergleich',kalender:'Kalender',profil:'Profil'};
-let page='heute', scope='shared', list='all', person='', search='', view='active', month=new Date(), compareRunning=false;
+let page='heute', scope='shared', list='all', person='', todayCategory='', search='', view='active', month=new Date(), compareRunning=false;
 let theme=localStorage.getItem('pf-theme') || '';
 let toastTimer;
 const inviteParam = new URLSearchParams(location.search).get('einladung') || '';
@@ -85,16 +86,22 @@ function scopeOptions(value) {
 function priorityMap(which=scope) { return new Map(ordered(which).map(row => [row.task.id,row])); }
 function prioritySort(rows, which=scope) {
   const map=priorityMap(which);
-  return [...rows].sort((a,b) => (map.get(a.id)?.rank ?? Infinity)-(map.get(b.id)?.rank ?? Infinity) || (a.data.due || '9999').localeCompare(b.data.due || '9999') || a.data.title.localeCompare(b.data.title,'de'));
+  return [...rows].sort((a,b) =>
+    pinnedAt(b).localeCompare(pinnedAt(a)) ||
+    (map.get(a.id)?.rank ?? Infinity)-(map.get(b.id)?.rank ?? Infinity) ||
+    (a.data.due || '9999').localeCompare(b.data.due || '9999') ||
+    a.data.title.localeCompare(b.data.title,'de')
+  );
 }
-function taskRows(rows, which=scope) {
+const pinnedAt = row => active(row) && typeof row.data.pinnedAt==='string' ? row.data.pinnedAt : '';
+function taskRows(rows, which=scope, showPins=true) {
   const map=priorityMap(which);
   if (!rows.length) return '<div class="card muted">Hier sind keine Aufgaben.</div>';
   return '<div class="task-list">'+rows.map(row => {
     const d=row.data, rank=map.get(row.id)?.rank;
     const color=entries('category').find(c=>c.data.title===d.category)?.data.color;
     const dot=/^#[0-9a-f]{6}$/i.test(color || '')?'<span class="category-dot" style="background:'+color+'"></span>':'';
-    const meta=[d.category,d.reminder ? 'Erinnerung '+formatReminder(d.reminder) : '',d.subtasks?.length ? d.subtasks.filter(item=>item.done).length+'/'+d.subtasks.length+' Unteraufgaben' : '',d.minutes ? d.minutes+' Min.' : '',d.due ? dateLabel(d.due) : '',d.status!=='Offen' ? d.status : '',!row.shared?'Privat':''].filter(Boolean).join(' · ');
+    const meta=[showPins && pinnedAt(row) ? 'Angeheftet' : '',d.category,d.reminder ? 'Erinnerung '+formatReminder(d.reminder) : '',d.subtasks?.length ? d.subtasks.filter(item=>item.done).length+'/'+d.subtasks.length+' Unteraufgaben' : '',d.minutes ? d.minutes+' Min.' : '',d.due ? dateLabel(d.due) : '',d.status!=='Offen' ? d.status : '',!row.shared?'Privat':''].filter(Boolean).join(' · ');
     return '<article class="task"><button class="check icon" type="button" aria-label="'+h(d.status==='Erledigt'?'Wieder öffnen':'Erledigen')+'" data-action="toggle:'+h(row.id)+'">'+(d.status==='Erledigt'?'✓':'○')+'</button>'+
       '<button class="task-title" type="button" data-action="edit:'+h(row.id)+'">'+h(d.title)+'<small>'+dot+h(meta)+'</small></button>'+
       '<span class="people">'+(rank ? '<span class="badge">#'+rank+'</span>' : '')+avatars(d.assignees)+'</span></article>';
@@ -113,7 +120,13 @@ function syncLabel() {
 }
 function today() {
   const priorityScope=scope;
-  const rows=prioritySort(compareTasks(priorityScope).filter(t => active(t) && (!person || t.data.assignees?.includes(person))),priorityScope);
+  const rows=prioritySort(compareTasks(priorityScope).filter(t =>
+    active(t) && (!person || t.data.assignees?.includes(person)) &&
+    (!todayCategory || todayCategory==='category:'+(t.data.category || ''))
+  ),priorityScope);
+  const categoryOptions=option('','Alle Kategorien',todayCategory)+
+    option('category:','Ohne Kategorie',todayCategory)+
+    categoryNames().map(name=>option('category:'+name,name,todayCategory)).join('');
   const top=rows.find(t => t.data.status!=='Wartend');
   const date=new Intl.DateTimeFormat('de-DE',{weekday:'long',day:'numeric',month:'long'}).format(new Date());
   return heading('Heute',date,newTask())+
@@ -122,7 +135,7 @@ function today() {
     '</p>'+button(top?'Fokus starten':'Aufgabe erfassen',top?'focus:'+top.id:'new','','arrow')+'</section>'+
     '<section class="card action-card"><span class="eyebrow">Aufgaben-Finder</span><h2>Was kann ich jetzt erledigen?</h2><p class="muted">Finde eine Aufgabe, die zu deiner Zeit und Energie passt.</p>'+button('Passende Aufgaben finden','finder','','spark')+'</section></div>'+
     '<div class="grid spaced"><section><div class="section-head"><h2>Prioritäten</h2>'+button('Vergleichen','go:vergleich','quiet')+'</div>'+
-    '<div class="filters"><select aria-label="Prioritätenbereich" id="scope">'+scopeOptions(scope)+'</select><select id="person" aria-label="Nach Person filtern">'+peopleOptions(person)+'</select></div>'+taskRows(rows,priorityScope)+'</section>'+
+    '<div class="filters"><select aria-label="Prioritätenbereich" id="scope">'+scopeOptions(scope)+'</select><select id="person" aria-label="Nach Person filtern">'+peopleOptions(person)+'</select><select id="today-category" aria-label="Nach Kategorie filtern">'+categoryOptions+'</select></div>'+taskRows(rows,priorityScope)+'</section>'+
     '<aside class="stack"><section class="card stack"><h2>Familie</h2><div class="people">'+store.people.map(p => '<span class="person">'+avatars([p.person])+h(p.name)+'</span>').join('')+'</div><span class="sync">'+h(syncLabel())+'</span></section>'+
     '<section class="card stack"><h2>Schnellerfassung</h2><form data-form="quick"><label for="quick">Aufgabenname</label><input id="quick" name="title" maxlength="180" required placeholder="Was steht an?"><div class="actions"><button class="quiet" type="submit">Hinzufügen</button>'+speechButton('quick')+'</div></form></section></aside></div>';
 }
@@ -169,7 +182,7 @@ function comparePage() {
   return heading('Vergleich','Lege fest, welche Aufgaben Vorrang haben.')+
     '<label class="section-head">Vergleichsbereich<select id="scope">'+scopeOptions(scope)+'</select></label>'+
     '<div class="stack"><div><div class="row"><strong>'+count+' von '+total+'</strong><span class="muted">'+todo.length+' verbleibend</span></div><progress aria-label="Vergleichsfortschritt" value="'+count+'" max="'+Math.max(1,total)+'"></progress></div>'+
-    content+'<section><div class="section-head"><h2>Rangfolge</h2></div>'+taskRows(result.map(r=>r.task))+
+    content+'<section><div class="section-head"><h2>Rangfolge</h2></div>'+taskRows(result.map(r=>r.task),scope,false)+
     (result.some(r=>r.rank) ? '<p class="muted spaced">'+result.filter(r=>r.rank).map(r=>h(r.task.data.title)+': '+r.score.toLocaleString('de-DE')+' Pkt.'+(r.tied && r.quadrant<4?' · '+['A','B','C','D'][r.quadrant]:'')).join(' · ')+'</p>' : '')+'</section></div>';
 }
 function calendarPage() {
@@ -195,7 +208,7 @@ function profile() {
   const done=tasks().filter(t=>t.data.status==='Erledigt'&&!t.data.deleted);
   const start=nextDate(localDate(),-6);
   return heading('Profil','Konto, Familie und Datensicherung.')+
-    '<div class="section-head">'+button('Hilfe zur App','help','quiet')+'</div>'+
+    '<div class="section-head">'+button('Hilfe zur App','help','quiet')+'<span class="muted" id="app-version">Version '+h(globalThis.PF_VERSION)+'</span></div>'+
     '<div class="grid"><section class="stack"><div class="card stack"><h2>'+h(store.demo?'Lokales Beispiel':session.user.email)+'</h2><span class="sync">'+h(syncLabel())+'</span>'+
     (store.demo?'<p class="muted">Beispieldaten bleiben auf diesem Gerät. Lege ein Konto für gemeinsame Aufgaben an.</p>'+button('Anmelden oder registrieren','auth','primary'):
       '<div class="actions">'+button('Synchronisieren','sync','quiet')+button('Abmelden','logout')+'</div>')+
@@ -241,8 +254,12 @@ const area = (label,name,value='') => '<label>'+h(label)+'<textarea name="'+name
 const levels = (label,name,value='') => '<label>'+h(label)+'<select name="'+name+'">'+option('','Keine Angabe',String(value))+[1,2,2.5,3].map((n,i)=>option(String(n),['Niedrig','Mittel','Erhöht','Hoch'][i],String(value))).join('')+'</select></label>';
 const appleMobile = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
 const speechButton = id => button('Diktieren','speech:'+id,'quiet');
+function categoryNames(extra='') {
+  return [...new Set(entries('category').map(category=>category.data.title)
+    .concat(tasks().map(task=>task.data.category),extra).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'de'));
+}
 function categoryField(value='') {
-  const names=[...new Set(entries('category').map(category=>category.data.title).concat(tasks().map(task=>task.data.category), value).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'de'));
+  const names=categoryNames(value);
   return '<label>Kategorie<select name="category">'+option('','Keine Kategorie',value)+
     names.map(name=>option(name,name,value)).join('')+option('__new_category__','Neue Kategorie …','')+'</select></label>'+
     '<label id="new-category" hidden>Neue Kategorie<input name="categoryCustom" maxlength="80"></label>';
@@ -272,6 +289,7 @@ function editTask(row, template) {
     '<label>Liste<select name="list">'+option('','Ohne Liste',d.list ?? fallbackList)+lists().map(l=>option(l.id,l.data.title,d.list ?? fallbackList)).join('')+'</select></label></div>'+
     categoryField(d.category)+'<p class="muted">Erstellt am '+h(dateLabel(row?.data.created || row?.changed_at || localDate()))+'</p>'+
     '<label class="inline"><input name="shared" type="checkbox" '+((row?.shared ?? (scope!=='personal' && lists().find(l=>l.id===(d.list ?? fallbackList))?.shared!==false))?'checked':'')+' '+(ownership?'':'disabled')+'> Mit Familie teilen</label>'+
+    '<label class="inline"><input name="pinned" type="checkbox" '+(d.pinnedAt && row?'checked':'')+'> Ganz oben anheften</label>'+
     '<fieldset><legend>Zuständige Personen</legend><div class="people">'+store.people.map(p=>'<label class="inline"><input name="assignees" type="checkbox" value="'+h(p.person)+'" '+(d.assignees?.includes(p.person)?'checked':'')+'>'+avatars([p.person])+h(p.name)+'</label>').join('')+'</div></fieldset>'+
     '<fieldset><legend>Unteraufgaben</legend><div class="stack" id="subtasks">'+(d.subtasks || []).map(subtaskField).join('')+
     '</div>'+button('Unteraufgabe hinzufügen','subtask-add','quiet')+'</fieldset>'+
@@ -453,7 +471,7 @@ function help() {
     ['Aufgaben und Unteraufgaben','Eine Aufgabe braucht nur einen Namen. Kategorien gruppieren ähnliche Aufgaben. Listen trennen Projekte oder Bereiche. Unteraufgaben kannst du einzeln abhaken. Die Checkliste ist für zusätzliche Prüfpunkte gedacht.'],
     ['Planung und Erinnerungen','Fällig am ist die Frist. Geplant für ist der Tag, an dem du die Aufgabe bearbeiten willst. Eine aktivierte Erinnerung erscheint bei der Aufgabe. Mit „In Apple Kalender übernehmen“ kannst du den Termin samt Alarm übernehmen.'],
     ['Energie und Aufwand','Niedrig, Mittel, Erhöht und Hoch beschreiben, wie viel Energie, körperliche Kraft und Konzentration du brauchst. Der Aufgaben-Finder zeigt Aufgaben, die zu deinen verfügbaren Ressourcen passen.'],
-    ['Prioritäten und Status','Unter Vergleich entscheidest du zwischen je zwei Aufgaben. Bei Gleichstand hilft die Einordnung nach Wichtigkeit und Dringlichkeit. Wartend eignet sich für Aufgaben, die noch blockiert sind. Erledigte und archivierte Aufgaben fallen aus dem Vergleich.'],
+    ['Prioritäten und Status','Mit „Ganz oben anheften“ legst du eine Aufgabe direkt an die Spitze. Unter Vergleich entscheidest du zwischen je zwei Aufgaben. Bei Gleichstand hilft die Einordnung nach Wichtigkeit und Dringlichkeit. Wartend eignet sich für Aufgaben, die noch blockiert sind. Erledigte und archivierte Aufgaben fallen aus dem Vergleich.'],
     ['Familie und Drucken','Geteilte Aufgaben sehen deine Familienmitglieder. Private Aufgaben siehst nur du. Unter Listen kannst du die aktuelle gefilterte Ansicht drucken.']
   ];
   modal('Hilfe zur App','<div class="stack">'+sections.map(([title,text])=>'<details><summary>'+h(title)+'</summary><p>'+h(text)+'</p></details>').join('')+'</div>');
@@ -465,6 +483,8 @@ function taskData(values, prior={}) {
     d[key]=values.get(key)==='' || values.get(key)===null ? null : Number(values.get(key));
   }
   d.created ||= localDate();
+  if (values.has('pinned')) d.pinnedAt=prior.pinnedAt || new Date().toISOString();
+  else delete d.pinnedAt;
   if (d.category==='__new_category__') d.category=String(values.get('categoryCustom') || '').trim();
   d.reminder=values.has('reminderEnabled') ? String(values.get('reminder') || '') : '';
   const doneSubtasks=new Set(values.getAll('subtaskDone'));
@@ -499,7 +519,7 @@ function saveTask(row,d,shared) {
     const next={...d,status:'Offen',created:localDate(),due:nextDate(d.due || localDate(),d.repeat),
       planned:d.planned?nextDate(d.planned,d.repeat):'',reminder:d.reminder?nextDate(d.reminder.slice(0,10),d.repeat)+d.reminder.slice(10):'',
       attachments:[],subtasks:d.subtasks?.map(item=>({...item,done:false})) || [],checklist:d.checklist?.map(item=>({...item,done:false})) || []};
-    for (const key of ['completedAt','completedBy','nextOccurrence','actual']) delete next[key];
+    for (const key of ['completedAt','completedBy','nextOccurrence','actual','pinnedAt']) delete next[key];
     store.edit({id:d.nextOccurrence,kind:'task',shared,data:next});
   }
   return saved;
@@ -536,7 +556,7 @@ async function backup() {
 }
 function cleanImportedTask(data, ids, people) {
   const d={};
-  for (const key of ['title','description','category','place','created','due','planned','reminder','notes','links','status','completedAt']) {
+  for (const key of ['title','description','category','place','created','due','planned','reminder','notes','links','status','completedAt','pinnedAt']) {
     if (typeof data[key]==='string') d[key]=data[key].slice(0,key==='title'?180:10000);
   }
   for (const key of ['minutes','repeat','estimate','actual','energy','physical','mental']) {
@@ -631,7 +651,7 @@ function switchAccount() {
   store.stop();
   store=new Store(render,assigned);
   assignments.length=0;
-  person=''; scope='shared'; list='all'; compareRunning=false;
+  person=''; todayCategory=''; scope='shared'; list='all'; compareRunning=false;
   render();
   void store.start();
   if (session && inviteParam) familyModal('family-join');
@@ -678,7 +698,7 @@ async function action(key) {
   }
   if (name==='templates') templates();
   if (name==='template-save' && row) {
-    const {attachments,completedBy,completedAt,deleted,nextOccurrence,...fields}=row.data;
+    const {attachments,completedBy,completedAt,deleted,nextOccurrence,pinnedAt,...fields}=row.data;
     store.edit({kind:'template',shared:false,data:{...fields,status:'Neu'}});
     toast('Vorlage gespeichert.');
   }
@@ -706,7 +726,7 @@ async function action(key) {
     toast(name==='trash'?'Aufgabe im Papierkorb.':'Aufgabe wiederhergestellt.');
   }
   if (name==='duplicate' && row) {
-    const {attachments,completedAt,completedBy,deleted,nextOccurrence,...data}=row.data;
+    const {attachments,completedAt,completedBy,deleted,nextOccurrence,pinnedAt,...data}=row.data;
     const copy=saveTask(null,{...data,title:data.title+' (Kopie)',status:'Neu',created:localDate()},row.shared);
     editTask(copy);
   }
@@ -914,9 +934,10 @@ document.addEventListener('change',event=>{
   }
   if (id==='scope') { scope=value; compareRunning=false; render(); }
   if (id==='person') { person=value; render(); }
+  if (id==='today-category') { todayCategory=value; render(); }
   if (id==='list') { list=value; render(); }
   if (id==='view') { view=value; render(); }
-  if (id==='family') { scope='shared'; list='all'; person=''; compareRunning=false; void store.switchFamily(value); }
+  if (id==='family') { scope='shared'; list='all'; person=''; todayCategory=''; compareRunning=false; void store.switchFamily(value); }
   if (id==='theme') {
     theme=value;
     localStorage.setItem('pf-theme',theme);
@@ -949,4 +970,4 @@ loadPage();
 if (!store.timer) void store.start();
 if (inviteParam) { if (session) familyModal('family-join'); else authModal(); }
 setInterval(checkReminders,30000);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(error=>console.warn('Service Worker:',error.message));
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(error=>console.warn('Service Worker:',error.message));

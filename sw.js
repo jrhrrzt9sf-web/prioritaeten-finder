@@ -1,5 +1,6 @@
-const CACHE='prioritaeten-shell-3';
-const ASSETS=['./','./index.html','./style.css','./app.mjs','./logic.mjs','./store.mjs','./api.mjs','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+importScripts('./version.js');
+const CACHE='prioritaeten-shell-'+globalThis.PF_VERSION;
+const ASSETS=['./','./index.html','./style.css','./app.mjs','./version.js','./logic.mjs','./store.mjs','./api.mjs','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 const scope=self.registration.scope;
 const known=new Set(ASSETS.map(path=>new URL(path,scope).href));
 self.addEventListener('install',event=>{
