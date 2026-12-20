@@ -14,6 +14,7 @@ const svg = name => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path
 const button = (label, action, cls='', icon='') => '<button type="button" class="'+cls+'" data-action="'+h(action)+'">'+(icon ? svg(icon) : '')+h(label)+'</button>';
 const option = (value,label,selected) => '<option value="'+h(value)+'" '+(value===selected?'selected':'')+'>'+h(label)+'</option>';
 const dateLabel = value => value ? new Date(value.length===10 ? value+'T12:00:00' : value).toLocaleDateString('de-DE',{day:'numeric',month:'short'}) : '';
+const formatReminder = value => new Date(value).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'});
 const localDate = (date=new Date()) => [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
 const dialog = $('#dialog');
 const pages = {heute:'Heute',listen:'Listen',vergleich:'Vergleich',kalender:'Kalender',profil:'Profil'};
@@ -93,7 +94,7 @@ function taskRows(rows, which=scope) {
     const d=row.data, rank=map.get(row.id)?.rank;
     const color=entries('category').find(c=>c.data.title===d.category)?.data.color;
     const dot=/^#[0-9a-f]{6}$/i.test(color || '')?'<span class="category-dot" style="background:'+color+'"></span>':'';
-    const meta=[d.category,d.minutes ? d.minutes+' Min.' : '',d.due ? dateLabel(d.due) : '',d.status!=='Offen' ? d.status : '',!row.shared?'Privat':''].filter(Boolean).join(' · ');
+    const meta=[d.category,d.reminder ? 'Erinnerung '+formatReminder(d.reminder) : '',d.subtasks?.length ? d.subtasks.filter(item=>item.done).length+'/'+d.subtasks.length+' Unteraufgaben' : '',d.minutes ? d.minutes+' Min.' : '',d.due ? dateLabel(d.due) : '',d.status!=='Offen' ? d.status : '',!row.shared?'Privat':''].filter(Boolean).join(' · ');
     return '<article class="task"><button class="check icon" type="button" aria-label="'+h(d.status==='Erledigt'?'Wieder öffnen':'Erledigen')+'" data-action="toggle:'+h(row.id)+'">'+(d.status==='Erledigt'?'✓':'○')+'</button>'+
       '<button class="task-title" type="button" data-action="edit:'+h(row.id)+'">'+h(d.title)+'<small>'+dot+h(meta)+'</small></button>'+
       '<span class="people">'+(rank ? '<span class="badge">#'+rank+'</span>' : '')+avatars(d.assignees)+'</span></article>';
@@ -125,17 +126,20 @@ function today() {
     '<aside class="stack"><section class="card stack"><h2>Familie</h2><div class="people">'+store.people.map(p => '<span class="person">'+avatars([p.person])+h(p.name)+'</span>').join('')+'</div><span class="sync">'+h(syncLabel())+'</span></section>'+
     '<section class="card stack"><h2>Schnellerfassung</h2><form data-form="quick"><label for="quick">Aufgabenname</label><input id="quick" name="title" maxlength="180" required placeholder="Was steht an?"><div class="actions"><button class="quiet" type="submit">Hinzufügen</button>'+speechButton('quick')+'</div></form></section></aside></div>';
 }
-function listPage() {
-  const match=tasks().filter(row => {
+function filteredList() {
+  return tasks().filter(row => {
     const d=row.data;
     const status=view==='trash' ? d.deleted : !d.deleted && (view==='all' || view==='active' && active(row) || d.status===view);
     return status && (list==='all' || list==='personal' && (!row.shared || d.assignees?.includes(store.user)) || d.list===list) &&
       (!person || d.assignees?.includes(person)) && [d.title,d.description,d.category,d.notes].join(' ').toLowerCase().includes(search.toLowerCase());
   });
+}
+function listPage() {
+  const match=filteredList();
   const which=lists().some(l => l.id===list) ? list : list==='personal'?'personal':'shared';
   const money = key => match.reduce((sum,row) => sum+(Number(row.data[key]) || 0),0).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
   return heading('Listen','Aufgaben, Warteliste und Archiv verwalten.',newTask())+
-    '<div class="actions section-head">'+button('Neue Liste','list-new','quiet')+button('Kategorien','categories')+button('Vorlagen','templates')+button('Exportieren','export')+'</div>'+
+    '<div class="actions section-head">'+button('Neue Liste','list-new','quiet')+button('Kategorien','categories')+button('Vorlagen','templates')+button('Exportieren','export')+button('Liste drucken','print-list')+'</div>'+
     '<div class="filters"><input id="search" aria-label="Aufgaben suchen" placeholder="Aufgaben suchen" value="'+h(search)+'"><select id="list" aria-label="Liste">'+option('all','Alle Listen',list)+option('personal','Persönlich',list)+lists().map(l => option(l.id,l.data.title,list)).join('')+'</select>'+
     '<select id="view" aria-label="Status">'+[['active','Aktuell'],['all','Alle Status'],...STATUS.map(s=>[s,s]),['trash','Papierkorb']].map(([value,label])=>option(value,label,view)).join('')+'</select><select id="person" aria-label="Person">'+peopleOptions(person)+'</select></div>'+
     (lists().some(l => l.id===list)?'<div class="section-head actions">'+button('Liste bearbeiten','list-edit:'+list)+'</div>':'')+
@@ -175,7 +179,7 @@ function calendarPage() {
   const current=localDate();
   const until=nextDate(current,6);
   const candidates=tasks().filter(active);
-  return heading('Kalender','Fälligkeiten und Planung für die nächsten sieben Tage.',button('Kalenderexport','calendar-export','quiet'))+
+  return heading('Kalender','Fälligkeiten und Planung für die nächsten sieben Tage.','<div class="actions">'+button('Kalenderexport','calendar-export','quiet')+(!store.demo?button('Apple Kalender abonnieren','calendar-subscribe'):'')+'</div>')+
     '<section class="card stack"><div class="row">'+button('‹','month:-1','icon')+'<h2>'+h(month.toLocaleDateString('de-DE',{month:'long',year:'numeric'}))+'</h2>'+button('›','month:1','icon')+'</div><div class="calendar">'+
     ['Mo','Di','Mi','Do','Fr','Sa','So'].map(day=>'<strong>'+day+'</strong>').join('')+'<span></span>'.repeat(first)+
     Array.from({length:days},(_,i) => {
@@ -191,6 +195,7 @@ function profile() {
   const done=tasks().filter(t=>t.data.status==='Erledigt'&&!t.data.deleted);
   const start=nextDate(localDate(),-6);
   return heading('Profil','Konto, Familie und Datensicherung.')+
+    '<div class="section-head">'+button('Hilfe zur App','help','quiet')+'</div>'+
     '<div class="grid"><section class="stack"><div class="card stack"><h2>'+h(store.demo?'Lokales Beispiel':session.user.email)+'</h2><span class="sync">'+h(syncLabel())+'</span>'+
     (store.demo?'<p class="muted">Beispieldaten bleiben auf diesem Gerät. Lege ein Konto für gemeinsame Aufgaben an.</p>'+button('Anmelden oder registrieren','auth','primary'):
       '<div class="actions">'+button('Synchronisieren','sync','quiet')+button('Abmelden','logout')+'</div>')+
@@ -233,8 +238,21 @@ function modal(title, content) {
 }
 const field = (label,name,value='',type='text',extra='') => '<label>'+h(label)+'<input type="'+type+'" name="'+name+'" value="'+h(value)+'" '+extra+'></label>';
 const area = (label,name,value='') => '<label>'+h(label)+'<textarea name="'+name+'">'+h(value)+'</textarea></label>';
-const levels = (label,name,value='') => '<label>'+h(label)+'<select name="'+name+'">'+option('','Keine Angabe',String(value))+[1,2,3].map((n,i)=>option(String(n),['Niedrig','Mittel','Hoch'][i],String(value))).join('')+'</select></label>';
-const speechButton = id => (window.SpeechRecognition || window.webkitSpeechRecognition) ? button('Diktieren','speech:'+id,'quiet') : '';
+const levels = (label,name,value='') => '<label>'+h(label)+'<select name="'+name+'">'+option('','Keine Angabe',String(value))+[1,2,2.5,3].map((n,i)=>option(String(n),['Niedrig','Mittel','Erhöht','Hoch'][i],String(value))).join('')+'</select></label>';
+const appleMobile = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+const speechButton = id => button('Diktieren','speech:'+id,'quiet');
+function categoryField(value='') {
+  const names=[...new Set(entries('category').map(category=>category.data.title).concat(tasks().map(task=>task.data.category), value).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'de'));
+  return '<label>Kategorie<select name="category">'+option('','Keine Kategorie',value)+
+    names.map(name=>option(name,name,value)).join('')+option('__new_category__','Neue Kategorie …','')+'</select></label>'+
+    '<label id="new-category" hidden>Neue Kategorie<input name="categoryCustom" maxlength="80"></label>';
+}
+function subtaskField(item={}) {
+  return '<div class="subtask"><input type="hidden" name="subtaskId" value="'+h(item.id || uid())+'">'+
+    '<label class="inline"><input name="subtaskDone" type="checkbox" value="'+h(item.id || '')+'" '+(item.done?'checked ':'')+
+    'aria-label="Unteraufgabe erledigt"></label><input name="subtaskTitle" aria-label="Titel der Unteraufgabe" maxlength="180" value="'+h(item.title)+'">'+
+    button('Entfernen','subtask-remove','quiet')+'</div>';
+}
 const numeric = (label,name,value='',extra='') => field(label,name,value,'number','min="0" '+extra);
 const knownLinks = text => String(text || '').split(/\s+/).flatMap(value => {
   try { const url=new URL(value); return ['https:','http:'].includes(url.protocol) ? [url.href] : []; }
@@ -252,13 +270,17 @@ function editTask(row, template) {
     '<div class="actions">'+speechButton('task-title')+'</div>'+
     '<div class="form-grid"><label>Status<select name="status">'+STATUS.map(status=>option(status,status,d.status || 'Neu')).join('')+'</select></label>'+
     '<label>Liste<select name="list">'+option('','Ohne Liste',d.list ?? fallbackList)+lists().map(l=>option(l.id,l.data.title,d.list ?? fallbackList)).join('')+'</select></label></div>'+
+    categoryField(d.category)+'<p class="muted">Erstellt am '+h(dateLabel(row?.data.created || row?.changed_at || localDate()))+'</p>'+
     '<label class="inline"><input name="shared" type="checkbox" '+((row?.shared ?? (scope!=='personal' && lists().find(l=>l.id===(d.list ?? fallbackList))?.shared!==false))?'checked':'')+' '+(ownership?'':'disabled')+'> Mit Familie teilen</label>'+
     '<fieldset><legend>Zuständige Personen</legend><div class="people">'+store.people.map(p=>'<label class="inline"><input name="assignees" type="checkbox" value="'+h(p.person)+'" '+(d.assignees?.includes(p.person)?'checked':'')+'>'+avatars([p.person])+h(p.name)+'</label>').join('')+'</div></fieldset>'+
+    '<fieldset><legend>Unteraufgaben</legend><div class="stack" id="subtasks">'+(d.subtasks || []).map(subtaskField).join('')+
+    '</div>'+button('Unteraufgabe hinzufügen','subtask-add','quiet')+'</fieldset>'+
+    '<label class="inline"><input type="checkbox" name="reminderEnabled" '+(d.reminder?'checked':'')+'> Erinnerung aktivieren</label>'+
+    '<div id="reminder-options" '+(d.reminder?'':'hidden')+'>'+field('Datum und Uhrzeit','reminder',d.reminder,'datetime-local',d.reminder?'required':'disabled')+
+    (id && d.reminder ? button('In Apple Kalender übernehmen','reminder-export:'+id,'quiet') : '')+'</div>'+
     '<details><summary>Beschreibung und Planung</summary><div class="stack">'+area('Beschreibung','description',d.description)+
-    '<div class="form-grid">'+field('Kategorie','category',d.category,'text','list="task-categories" maxlength="80"')+
-    '<datalist id="task-categories">'+entries('category').map(c=>option(c.data.title,c.data.title)).join('')+'</datalist>'+
-    field('Ort','place',d.place)+field('Erstellt am','created',d.created,'date')+field('Fällig am','due',d.due,'date')+
-    field('Geplant für','planned',d.planned,'date')+field('Erinnerung','reminder',d.reminder,'datetime-local')+
+    '<div class="form-grid">'+field('Ort','place',d.place)+field('Fällig am','due',d.due,'date')+
+    field('Geplant für','planned',d.planned,'date')+
     numeric('Zeitaufwand in Minuten','minutes',d.minutes)+numeric('Wiederholen alle … Tage','repeat',d.repeat,'step="1"')+'</div></div></details>'+
     '<details><summary>Energie und Kosten</summary><div class="form-grid">'+levels('Benötigte Energie','energy',d.energy)+levels('Körperlicher Aufwand','physical',d.physical)+levels('Geistiger Aufwand','mental',d.mental)+
     numeric('Geschätzte Kosten (€)','estimate',d.estimate,'step="0.01"')+numeric('Tatsächliche Kosten (€)','actual',d.actual,'step="0.01"')+'</div></details>'+
@@ -272,15 +294,29 @@ function editTask(row, template) {
     '</form>'+(id?'<hr><div class="actions">'+button('Duplizieren','duplicate:'+id)+button('Als Vorlage','template-save:'+id)+button('Historie','history:'+id)+
     (d.deleted?button('Wiederherstellen','restore:'+id):button('In Papierkorb','trash:'+id))+'</div>':''));
 }
+let activeRecognition;
 function speech(id) {
-  const Recognition=window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Recognition) return;
   const input=$('#'+CSS.escape(id));
-  const recognition=new Recognition();
-  recognition.lang='de-DE';
-  recognition.onresult=event => { if (input?.isConnected) input.value=[input.value,event.results[0][0].transcript].filter(Boolean).join(' '); };
-  recognition.onerror=()=>toast('Spracheingabe ist gerade nicht verfügbar.');
-  recognition.start();
+  if (!input) return;
+  input.focus();
+  const fallback=()=>toast(appleMobile
+    ? 'Tippe auf das Mikrofon der iPhone-Tastatur. Fehlt es, aktiviere die Diktierfunktion unter Einstellungen → Allgemein → Tastatur.'
+    : 'Spracheingabe ist hier nicht verfügbar. Verwende die Diktierfunktion deines Geräts.');
+  const Recognition=window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (appleMobile || !Recognition) { fallback(); return; }
+  if (activeRecognition) return;
+  try {
+    const recognition=new Recognition();
+    recognition.lang='de-DE';
+    recognition.onresult=event => {
+      const field=document.getElementById(id);
+      if (field) field.value=[field.value,event.results[0][0].transcript].filter(Boolean).join(' ').slice(0,field.maxLength);
+    };
+    recognition.onerror=fallback;
+    recognition.onend=()=>{ activeRecognition=null; };
+    recognition.start();
+    activeRecognition=recognition;
+  } catch { fallback(); }
 }
 function finder() {
   modal('Was kann ich jetzt erledigen?','<form data-form="finder"><div class="form-grid"><label>Zuständige Person<select name="person">'+peopleOptions(person)+'</select></label>'+
@@ -332,6 +368,17 @@ function exportModal() {
     '<label>Zuständige Person<select name="person">'+peopleOptions(person)+'</select></label><div class="actions">'+
     ['PDF','CSV','Text','Teilen','Kopieren'].map(label=>'<button name="format" value="'+label+'">'+label+'</button>').join('')+'</div></form>');
 }
+function printPreview(rows) {
+  const items=rows.map(({task,rank,people})=>{
+    const d=task.data;
+    const meta=[d.status,d.category,d.due && 'Fällig '+dateLabel(d.due),people].filter(Boolean).join(' · ');
+    const children=(d.subtasks || []).map(item=>'<li>'+(item.done?'✓ ':'□ ')+h(item.title)+'</li>').join('');
+    return '<li><strong>'+h((rank?'#'+rank+' ': '')+d.title)+'</strong><div>'+h(meta)+'</div>'+(children?'<ul>'+children+'</ul>':'')+'</li>';
+  }).join('');
+  $('#print-sheet').innerHTML='<h1>Aufgabenliste</h1>'+(items?'<ul>'+items+'</ul>':'<p>Keine Aufgaben</p>');
+  modal('Aufgabenliste drucken','<div class="stack"><p>'+rows.length+' Aufgaben im aktuellen Druckbereich.</p>'+
+    button('Drucken / PDF speichern','print','primary')+'</div>');
+}
 function exportRows(l, p) {
   const which=l==='all'?scope:l==='personal'?'personal':l;
   const priority=priorityMap(which);
@@ -339,12 +386,21 @@ function exportRows(l, p) {
     (!p||t.data.assignees?.includes(p))),which).map(task=>({...priority.get(task.id),task,people:task.data.assignees?.map(peopleName).join(', ') || ''}));
 }
 const icsText = text => String(text).replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/[,;]/g,'\\$&');
-function calendarExport() {
+async function calendarExport(rows=tasks().filter(active), reminderOnly=false) {
   const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Prioritaeten-Finder//Familienedition//DE','CALSCALE:GREGORIAN'];
-  for (const t of tasks().filter(active)) for (const [kind,date] of [['faellig',t.data.due],['geplant',t.data.planned]]) {
+  const stamp=new Date().toISOString().replace(/[-:]|\.\d{3}/g,'');
+  for (const t of reminderOnly ? [] : rows) for (const [kind,date] of [['faellig',t.data.due],['geplant',t.data.planned]]) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) continue;
-    lines.push('BEGIN:VEVENT','UID:'+t.id+'-'+kind+'@prioritaeten-finder','DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d{3}/g,''),
+    lines.push('BEGIN:VEVENT','UID:'+t.id+'-'+kind+'@prioritaeten-finder','DTSTAMP:'+stamp,
       'DTSTART;VALUE=DATE:'+date.replaceAll('-',''),'SUMMARY:'+icsText(t.data.title+' ('+kind+')'),'END:VEVENT');
+  }
+  for (const task of rows) {
+    const reminder=task.data.reminder;
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(reminder || '') || !Number.isFinite(Date.parse(reminder))) continue;
+    const start=new Date(reminder).toISOString().replace(/[-:]|\.\d{3}/g,'');
+    lines.push('BEGIN:VEVENT','UID:'+task.id+'-reminder@prioritaeten-finder','DTSTAMP:'+stamp,'DTSTART:'+start,
+      'SUMMARY:'+icsText(task.data.title),'BEGIN:VALARM','ACTION:DISPLAY','TRIGGER:PT0S',
+      'DESCRIPTION:'+icsText(task.data.title),'END:VALARM','END:VEVENT');
   }
   lines.push('END:VCALENDAR');
   const folded=lines.map(line=>{
@@ -357,15 +413,65 @@ function calendarExport() {
     }
     return result;
   });
-  download('familienplanung.ics',folded.join('\r\n')+'\r\n','text/calendar;charset=utf-8');
+  const contents=folded.join('\r\n')+'\r\n';
+  const name=reminderOnly?'aufgaben-erinnerung.ics':'familienplanung.ics';
+  const file=new File([contents],name,{type:'text/calendar'});
+  if (reminderOnly && appleMobile && navigator.canShare?.({files:[file]})) {
+    await navigator.share({files:[file]});
+  } else download(name,contents,'text/calendar;charset=utf-8');
+}
+async function calendarSubscription() {
+  const filter='family=eq.'+store.family+'&person=eq.'+store.user;
+  const subscriptions=await db('calendar_subscriptions?select=family&'+filter);
+  modal('Apple Kalender abonnieren','<div class="stack"><p>Das Abo enthält fällige, geplante und erinnerte Aufgaben, die du in diesem Familienbereich sehen darfst.</p>'+
+    '<p class="notice">Wer den Link hat, kann diese Kalendereinträge lesen. Behandle ihn wie ein Passwort. Ein neuer Link widerruft den bisherigen.</p>'+
+    '<p>Apple aktualisiert das Abo in eigenen Abständen. Für einen festen Alarm kannst du die Erinnerung im Kalender direkt importieren.</p>'+
+    '<div class="actions">'+button(subscriptions.length?'Neuen Link erstellen':'Kalenderlink erstellen','calendar-link','primary')+
+    (subscriptions.length?button('Abo widerrufen','calendar-revoke'):'')+'</div></div>');
+}
+
+async function createCalendarLink() {
+  const bytes=crypto.getRandomValues(new Uint8Array(32));
+  const hex=array=>Array.from(array,byte=>byte.toString(16).padStart(2,'0')).join('');
+  const key=hex(bytes);
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key));
+  const rows=await db('calendar_subscriptions?select=family&family=eq.'+store.family+'&person=eq.'+store.user);
+  const token_hash=hex(new Uint8Array(digest));
+  if (rows.length) {
+    await db('calendar_subscriptions?family=eq.'+store.family+'&person=eq.'+store.user,{method:'PATCH',body:{token_hash}});
+  } else {
+    await db('calendar_subscriptions',{method:'POST',body:{family:store.family,token_hash}});
+  }
+  const link='https://megqvegbmylmjcztgidd.supabase.co/functions/v1/family-calendar?key='+key;
+  modal('Dein privater Kalenderlink','<div class="stack"><p>Auf dem iPhone in Kalender auf „Kalender“ → „Kalender hinzufügen“ → „Kalenderabonnement hinzufügen“ tippen und diesen Link einsetzen.</p>'+
+    '<label>Kalenderlink<input readonly id="calendar-link" value="'+h(link)+'"></label>'+
+    '<div class="actions">'+button('Link kopieren','calendar-copy','primary')+'</div></div>');
+}
+
+function help() {
+  const sections=[
+    ['Aufgaben und Unteraufgaben','Eine Aufgabe braucht nur einen Namen. Kategorien gruppieren ähnliche Aufgaben. Listen trennen Projekte oder Bereiche. Unteraufgaben kannst du einzeln abhaken. Die Checkliste ist für zusätzliche Prüfpunkte gedacht.'],
+    ['Planung und Erinnerungen','Fällig am ist die Frist. Geplant für ist der Tag, an dem du die Aufgabe bearbeiten willst. Eine aktivierte Erinnerung erscheint bei der Aufgabe. Mit „In Apple Kalender übernehmen“ kannst du den Termin samt Alarm übernehmen.'],
+    ['Energie und Aufwand','Niedrig, Mittel, Erhöht und Hoch beschreiben, wie viel Energie, körperliche Kraft und Konzentration du brauchst. Der Aufgaben-Finder zeigt Aufgaben, die zu deinen verfügbaren Ressourcen passen.'],
+    ['Prioritäten und Status','Unter Vergleich entscheidest du zwischen je zwei Aufgaben. Bei Gleichstand hilft die Einordnung nach Wichtigkeit und Dringlichkeit. Wartend eignet sich für Aufgaben, die noch blockiert sind. Erledigte und archivierte Aufgaben fallen aus dem Vergleich.'],
+    ['Familie und Drucken','Geteilte Aufgaben sehen deine Familienmitglieder. Private Aufgaben siehst nur du. Unter Listen kannst du die aktuelle gefilterte Ansicht drucken.']
+  ];
+  modal('Hilfe zur App','<div class="stack">'+sections.map(([title,text])=>'<details><summary>'+h(title)+'</summary><p>'+h(text)+'</p></details>').join('')+'</div>');
 }
 function taskData(values, prior={}) {
   const d={...prior};
-  for (const key of ['title','description','category','place','created','due','planned','reminder','notes','links','list','status']) d[key]=String(values.get(key) || '').trim();
+  for (const key of ['title','description','category','place','due','planned','notes','links','list','status']) d[key]=String(values.get(key) || '').trim();
   for (const key of ['minutes','repeat','estimate','actual','energy','physical','mental']) {
     d[key]=values.get(key)==='' || values.get(key)===null ? null : Number(values.get(key));
   }
   d.created ||= localDate();
+  if (d.category==='__new_category__') d.category=String(values.get('categoryCustom') || '').trim();
+  d.reminder=values.has('reminderEnabled') ? String(values.get('reminder') || '') : '';
+  const doneSubtasks=new Set(values.getAll('subtaskDone'));
+  const subtaskIds=values.getAll('subtaskId');
+  d.subtasks=values.getAll('subtaskTitle').map((title,i)=>({
+    id:subtaskIds[i],title:title.trim(),done:doneSubtasks.has(subtaskIds[i])
+  })).filter(item=>item.title);
   d.assignees=values.getAll('assignees');
   d.dependencies=values.getAll('dependencies');
   const done=new Set(values.getAll('checks').map(i=>prior.checklist?.[Number(i)]?.text));
@@ -392,7 +498,7 @@ function saveTask(row,d,shared) {
   if (completing && d.nextOccurrence && !tasks().some(t=>t.id===d.nextOccurrence)) {
     const next={...d,status:'Offen',created:localDate(),due:nextDate(d.due || localDate(),d.repeat),
       planned:d.planned?nextDate(d.planned,d.repeat):'',reminder:d.reminder?nextDate(d.reminder.slice(0,10),d.repeat)+d.reminder.slice(10):'',
-      attachments:[],checklist:d.checklist?.map(item=>({...item,done:false})) || []};
+      attachments:[],subtasks:d.subtasks?.map(item=>({...item,done:false})) || [],checklist:d.checklist?.map(item=>({...item,done:false})) || []};
     for (const key of ['completedAt','completedBy','nextOccurrence','actual']) delete next[key];
     store.edit({id:d.nextOccurrence,kind:'task',shared,data:next});
   }
@@ -443,6 +549,7 @@ function cleanImportedTask(data, ids, people) {
   d.list=ids.get(data.list) || '';
   d.assignees=Array.isArray(data.assignees)?data.assignees.filter(id=>people.has(id)):[];
   d.dependencies=Array.isArray(data.dependencies)?data.dependencies.map(id=>ids.get(id)).filter(Boolean):[];
+  d.subtasks=Array.isArray(data.subtasks) ? data.subtasks.filter(item=>typeof item?.title==='string').map(item=>({id:uid(),title:item.title.slice(0,180),done:item.done===true})) : [];
   d.checklist=Array.isArray(data.checklist)?data.checklist.filter(item=>typeof item?.text==='string').map(item=>({text:item.text.slice(0,1000),done:item.done===true})):[];
   if (people.has(data.completedBy)) d.completedBy=data.completedBy;
   if (ids.has(data.nextOccurrence)) d.nextOccurrence=ids.get(data.nextOccurrence);
@@ -536,6 +643,28 @@ async function action(key) {
   if (name==='close') dialog.close();
   if (name==='auth') authModal(id);
   if (name==='speech') speech(id);
+  if (name==='help') help();
+  if (name==='calendar-subscribe') await calendarSubscription();
+  if (name==='calendar-link') await createCalendarLink();
+  if (name==='calendar-copy') {
+    await navigator.clipboard.writeText($('#calendar-link').value);
+    toast('Kalenderlink kopiert.');
+  }
+  if (name==='calendar-revoke') {
+    await db('calendar_subscriptions?family=eq.'+store.family+'&person=eq.'+store.user,{method:'DELETE'});
+    dialog.close();
+    toast('Kalenderabo widerrufen.');
+  }
+  if (name==='subtask-add') {
+    $('#subtasks').insertAdjacentHTML('beforeend',subtaskField({id:uid()}));
+    $('#subtasks').lastElementChild.querySelector('[name="subtaskTitle"]').focus();
+  }
+  if (name==='print-list') {
+    const which=list==='all'?'shared':list==='personal'?'personal':list;
+    const ranks=priorityMap(which);
+    printPreview(prioritySort(filteredList(),which).map(task=>({...ranks.get(task.id),task,people:task.data.assignees?.map(peopleName).join(', ')})));
+  }
+  if (name==='reminder-export' && row) await calendarExport([row],true);
   if (name==='new') editTask();
   if (name==='edit' && row) editTask(row);
   if (name==='finder') finder();
@@ -555,7 +684,7 @@ async function action(key) {
   }
   if (name==='template-use') editTask(null,entries('template').find(t=>t.id===id));
   if (name==='month') { month=new Date(month.getFullYear(),month.getMonth()+Number(id),1); render(); }
-  if (name==='calendar-export') calendarExport();
+  if (name==='calendar-export') await calendarExport();
   if (name==='export') exportModal();
   if (name==='backup') await backup();
   if (name==='import') {
@@ -655,7 +784,7 @@ async function submit(kind, values, format) {
     toast('Aufgabe hinzugefügt.');
   }
   if (name==='task') {
-    const d=taskData(values,row?.data);
+    const d=taskData(values,row ? {...row.data,created:row.data.created || row.changed_at?.slice(0,10)} : {});
     const file=values.get('file');
     if (row && file?.size) {
       if (!store.rows.some(t=>t.id===row.id)) throw new Error('Synchronisiere die Aufgabe zuerst, um einen Anhang hinzuzufügen.');
@@ -738,7 +867,7 @@ async function submit(kind, values, format) {
       await navigator.share({title:'Familienaufgaben',text});
     }
     if (format==='PDF') {
-      modal('Aufgabenübersicht','<pre>'+h(text || 'Keine Aufgaben')+'</pre><p class="muted">Wähle im Druckdialog „Als PDF speichern“.</p>'+button('Drucken / PDF speichern','print','primary'));
+      printPreview(rows);
     }
   }
 }
@@ -747,6 +876,7 @@ let busy=false;
 document.addEventListener('click',async event=>{
   const target=event.target.closest('button[data-action]');
   if (!target || busy) return;
+  if (target.dataset.action==='subtask-remove') { target.closest('.subtask').remove(); return; }
   busy=true;
   try {
     if (target.dataset.action==='print') window.print();
@@ -769,7 +899,19 @@ document.addEventListener('input',event=>{
   if (event.target.id==='search') { search=event.target.value; render(); }
 });
 document.addEventListener('change',event=>{
-  const {id,value}=event.target;
+  const {id,name,value,checked,form}=event.target;
+  if (name==='category' && form?.elements.categoryCustom) {
+    const custom=form.elements.categoryCustom;
+    custom.required=value==='__new_category__';
+    custom.closest('label').hidden=!custom.required;
+    if (custom.required) custom.focus();
+  }
+  if (name==='reminderEnabled') {
+    const reminder=form.elements.reminder;
+    reminder.disabled=!checked;
+    reminder.required=checked;
+    $('#reminder-options').hidden=!checked;
+  }
   if (id==='scope') { scope=value; compareRunning=false; render(); }
   if (id==='person') { person=value; render(); }
   if (id==='list') { list=value; render(); }

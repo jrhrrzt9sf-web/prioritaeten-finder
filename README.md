@@ -21,3 +21,11 @@ Das Schema liegt in [supabase/migrations](supabase/migrations). Der Client verwe
 Änderungen werden lokal vorgemerkt und später synchronisiert. Die App prüft die Versionsnummer vor einem Schreibvorgang. Gleichzeitige Änderungen an demselben Eintrag können unter **Profil** geprüft und aufgelöst werden. Benutzerdaten im lokalen Speicher sind an das angemeldete Konto auf diesem Gerät gebunden. Beim Abmelden wird der Kontocache entfernt.
 
 **Listen → Exportieren** bietet Text, CSV und die Druckansicht für PDF sowie Kopieren und Teilen. **Profil → Datensicherung** exportiert JSON und importiert Aufgaben als Kopien. Bestehende Vergleiche bleiben beim Import erhalten.
+
+## Apple Kalender und Erinnerungen
+
+Öffne in der App **Kalender → Apple Kalender abonnieren** und erstelle einen privaten Kalenderlink. Öffne am iPhone **Kalender → Kalender → Kalender hinzufügen → Kalenderabonnement hinzufügen** und setze den Link ein. Apple übernimmt fällige und geplante Aufgaben sowie Erinnerungstermine aus dem Familienbereich und aktualisiert das Abo in eigenen Abständen. Der Link gewährt Lesezugriff auf die enthaltenen Termine. Du kannst ihn in der App widerrufen oder ersetzen.
+
+Für einen Termin mit Alarm öffne die gespeicherte Aufgabe und wähle **In Apple Kalender übernehmen**. Die Kalenderdatei enthält einen Alarm für die eingegebene Uhrzeit. Importiere den Termin in einen Kalender, der Mitteilungen erlaubt. Bei Änderungen am Termin aktualisiere ihn auch im Kalender. App-eigene Erinnerungen erscheinen bei geöffneter App.
+
+Die aktuelle Ansicht einschließlich aktiver Filter wird unter **Listen → Liste drucken** für den Druck und PDF aufbereitet. Die Erklärung der Aufgabenfelder findest du unter **Profil → Hilfe zur App**.
