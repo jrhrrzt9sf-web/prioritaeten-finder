@@ -33,6 +33,22 @@ export async function auth(action, values) {
   return data;
 }
 
+export async function requestPasswordReset(email) {
+  const redirect = new globalThis.URL(location.pathname, location.origin);
+  try {
+    await request('/auth/v1/recover?redirect_to='+encodeURIComponent(redirect.href), {
+      method:'POST', body:{email}
+    });
+  } catch (error) {
+    // Keep responses independent of account existence and address-specific limits.
+    if (!error.status || error.status >= 500) throw error;
+  }
+}
+
+export function updatePassword(accessToken, password) {
+  return request('/auth/v1/user', {method:'PUT', token:accessToken, body:{password}});
+}
+
 async function token() {
   if (!session) throw new Error('Bitte anmelden.');
   if (session.expires_at > Date.now()/1000+60) return session.access_token;
@@ -41,8 +57,8 @@ async function token() {
   return refreshing;
 }
 
-export async function signOut() {
-  await request('/auth/v1/logout?scope=local',{method:'POST',token:await token()});
+export async function signOut(accessToken) {
+  await request('/auth/v1/logout?scope=local',{method:'POST',token:accessToken || await token()});
 }
 
 export async function db(path, options={}) {

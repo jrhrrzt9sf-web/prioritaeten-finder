@@ -157,8 +157,50 @@ await action('export');
 await click('button[value="CSV"]');
 await new Promise(resolve=>setTimeout(resolve,800));
 assert((await readFile(join(downloads,'aufgaben.csv'),'utf8')).includes('Bearbeitete Browser-Aufgabe'));
+await action('close');
+await action('auth');
+await action('auth:forgot');
+await run(`{
+  const originalFetch=window.fetch;
+  window.recoveryRequests=[];
+  window.fetch=(url,options)=>{
+    const endpoint=new URL(url);
+    if (endpoint.hostname==='megqvegbmylmjcztgidd.supabase.co' && endpoint.pathname.startsWith('/auth/v1/')) {
+      recoveryRequests.push({path:endpoint.pathname,redirect:endpoint.searchParams.get('redirect_to'),
+        authorization:options.headers.Authorization,method:options.method,body:options.body && JSON.parse(options.body)});
+      return Promise.resolve(new Response('{}',{status:200}));
+    }
+    return originalFetch(url,options);
+  };
+}`);
+await fill('[name=email]','fixture@example.test');
+await submit('[data-form="forgot"]');
+await wait('document.querySelector("#modal-heading").textContent==="E-Mail prüfen"');
+const [recoveryRequest]=await run('window.recoveryRequests');
+assert.equal(recoveryRequest.path,'/auth/v1/recover');
+assert.equal(recoveryRequest.body.email,'fixture@example.test');
+assert.equal(recoveryRequest.redirect,new URL('.',front).href);
+await run('location.hash="type=recovery&access_token=fixture-token"; true');
+await wait('document.querySelector("#modal-heading").textContent==="Neues Passwort festlegen"');
+assert.equal(await run('location.hash'),'#profil');
+assert.equal(await run('localStorage.getItem("pf-session")'),null);
+await fill('[name=password]','Fixture123!');
+await fill('[name=confirm]','Different123!');
+await submit('[data-form="reset"]');
+await wait('document.querySelector("#modal-message").textContent.includes("übereinstimmen")');
+assert.equal(await run('window.recoveryRequests.length'),1);
+await fill('[name=confirm]','Fixture123!');
+await submit('[data-form="reset"]');
+await wait('document.querySelector("#modal-heading").textContent==="Passwort geändert"');
+const updated=await run('window.recoveryRequests[1]');
+assert.equal(updated.path,'/auth/v1/user');
+assert.equal(updated.method,'PUT');
+assert.equal(updated.authorization,'Bearer fixture-token');
+assert.equal(updated.body.password,'Fixture123!');
+await run('location.hash="error_code=otp_expired"; true');
+await wait('document.querySelector("#modal-heading").textContent==="Link abgelaufen"');
 assert.equal(exceptions.length,0,JSON.stringify(exceptions));
-console.log('PASS Browser: 320/390/820/1440 px, Anheften, Kategorienfilter, Version, Unteraufgaben, Alarmexport, Druck, Hilfe, Manifest, Service Worker, Erstellung, Bearbeitung, Vergleich, Rückgängig, Offline-Neuladen und Fortsetzung, Dark Mode, JSON-Export/Import und CSV');
+console.log('PASS Browser: 320/390/820/1440 px, Passwort-Reset mit simulierter Auth-API, Anheften, Kategorienfilter, Version, Unteraufgaben, Alarmexport, Druck, Hilfe, Manifest, Service Worker, Erstellung, Bearbeitung, Vergleich, Rückgängig, Offline-Neuladen und Fortsetzung, Dark Mode, JSON-Export/Import und CSV');
 ws.close();
 await fetch(endpoint+'/json/close/'+tab.id);
 await rm(downloads,{recursive:true,force:true});

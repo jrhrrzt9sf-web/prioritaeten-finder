@@ -33,3 +33,5 @@ Die aktuelle Ansicht einschließlich aktiver Filter wird unter **Listen → List
 Unter **Heute** lässt sich nach Kategorie, Person und Prioritätenbereich filtern. In der Aufgabenmaske schiebt **Ganz oben anheften** die Aufgabe in der Übersicht vor die Vergleichsränge. Bei mehreren angehefteten Aufgaben steht die zuletzt angeheftete zuerst. Vergleichspunkte werden separat berechnet.
 
 Die installierte App zeigt ihre Versionsnummer unter **Profil**. Bei Änderungen am App-Code oder am Backend wird die Nummer in `version.js` erhöht. GitHub Actions prüft die Erhöhung, und der Service Worker nutzt die Versionsnummer für den Offline-Cache.
+
+Wähle unter **Anmelden → Passwort vergessen** deine Konto-E-Mail-Adresse. Öffne den Link aus der E-Mail und gib das neue Passwort zweimal ein. Für den Rücksetzlink muss die öffentliche App-Adresse in Supabase Auth als Weiterleitungsziel erlaubt sein.

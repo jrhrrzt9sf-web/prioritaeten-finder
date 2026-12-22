@@ -4,7 +4,7 @@ const ASSETS=['./','./index.html','./style.css','./app.mjs','./version.js','./lo
 const scope=self.registration.scope;
 const known=new Set(ASSETS.map(path=>new URL(path,scope).href));
 self.addEventListener('install',event=>{
-  event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS.map(path=>new Request(path,{cache:'reload'})))).then(()=>self.skipWaiting()));
 });
 self.addEventListener('activate',event=>{
   event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('prioritaeten-shell-') && key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));

@@ -1,6 +1,6 @@
 import './version.js';
 import {active,pending,ranking,findTasks,nextDate,csv,STATUS} from './logic.mjs';
-import {auth,db,rpc,storage,session,setSession,signOut} from './api.mjs';
+import {auth,db,rpc,storage,session,setSession,signOut,requestPasswordReset,updatePassword} from './api.mjs';
 import {Store,uid} from './store.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -22,6 +22,8 @@ const pages = {heute:'Heute',listen:'Listen',vergleich:'Vergleich',kalender:'Kal
 let page='heute', scope='shared', list='all', person='', todayCategory='', search='', view='active', month=new Date(), compareRunning=false;
 let theme=localStorage.getItem('pf-theme') || '';
 let toastTimer;
+let recoveryToken;
+dialog.addEventListener('close',()=>{ recoveryToken=undefined; });
 const inviteParam = new URLSearchParams(location.search).get('einladung') || '';
 const assignments=[];
 function toast(message) {
@@ -343,11 +345,38 @@ function finder() {
     '<label>Prioritätenbereich<select name="scope">'+scopeOptions(scope)+'</select></label></div><button class="primary">Aufgaben anzeigen</button></form><div class="spaced" id="finder-results"></div>');
 }
 function authModal(mode='login') {
+  if (mode==='forgot') {
+    modal('Passwort vergessen','<form data-form="forgot">'+
+      field('E-Mail-Adresse','email','','email','required autocomplete="email"')+
+      '<button class="primary">Link anfordern</button></form><div class="spaced">'+
+      button('Zur Anmeldung','auth:login')+'</div>');
+    return;
+  }
   modal(mode==='login'?'Anmelden':'Konto erstellen','<form data-form="auth:'+mode+'">'+
     field('E-Mail-Adresse','email','','email','required autocomplete="email"')+
     field('Passwort','password','','password','required minlength="8" autocomplete="'+(mode==='login'?'current-password':'new-password')+'"')+
     '<button class="primary">'+(mode==='login'?'Anmelden':'Registrieren')+'</button></form><div class="actions spaced">'+
-    button(mode==='login'?'Konto erstellen':'Zur Anmeldung','auth:'+(mode==='login'?'signup':'login'))+'</div>');
+    button(mode==='login'?'Konto erstellen':'Zur Anmeldung','auth:'+(mode==='login'?'signup':'login'))+
+    (mode==='login'?button('Passwort vergessen','auth:forgot','quiet'):'')+'</div>');
+}
+function openRecoveryCallback() {
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  const query = new URLSearchParams(location.search);
+  const failed = [fragment,query].some(params => params.get('error_code')==='otp_expired');
+  if (fragment.get('type')!=='recovery' && !failed) return false;
+  const token = fragment.get('access_token');
+  history.replaceState(null,'',location.pathname+'#profil');
+  recoveryToken = !failed && token ? token : undefined;
+  if (recoveryToken) {
+    modal('Neues Passwort festlegen','<form data-form="reset">'+
+      field('Neues Passwort','password','','password','required minlength="8" autocomplete="new-password"')+
+      field('Neues Passwort bestätigen','confirm','','password','required minlength="8" autocomplete="new-password"')+
+      '<button class="primary">Passwort speichern</button></form>');
+  } else {
+    modal('Link abgelaufen','<p>Fordere einen neuen Link zum Zurücksetzen deines Passworts an.</p><div class="spaced">'+
+      button('Neuen Link anfordern','auth:forgot','primary')+'</div>');
+  }
+  return true;
 }
 function familyModal(action) {
   if (store.demo) { authModal(); return; }
@@ -841,6 +870,32 @@ async function submit(kind, values, format) {
     d.eisenhower[id]=quadrant;
     await saveComparison(d);
   }
+  if (name==='forgot') {
+    await requestPasswordReset(String(values.get('email')).trim());
+    modal('E-Mail prüfen','<p>Falls zu dieser E-Mail-Adresse ein Konto existiert, erhältst du einen Link. Prüfe auch den Spam-Ordner.</p><div class="spaced">'+
+      button('Zur Anmeldung','auth:login','primary')+'</div>');
+  }
+  if (name==='reset') {
+    const password=String(values.get('password'));
+    if (password.length<8 || password!==values.get('confirm')) {
+      throw new Error('Die Passwörter müssen übereinstimmen und mindestens acht Zeichen lang sein.');
+    }
+    const token=recoveryToken;
+    if (!token) throw new Error('Fordere einen neuen Link zum Zurücksetzen an.');
+    try {
+      await updatePassword(token,password);
+    } catch (error) {
+      if (![401,403].includes(error.status)) throw error;
+      recoveryToken=undefined;
+      authModal('forgot');
+      toast('Dieser Link ist abgelaufen. Fordere einen neuen an.');
+      return;
+    }
+    recoveryToken=undefined;
+    await signOut(token).catch(()=>{});
+    modal('Passwort geändert','<p>Du kannst dich jetzt mit deinem neuen Passwort anmelden.</p><div class="spaced">'+
+      button('Zur Anmeldung','auth:login','primary')+'</div>');
+  }
   if (name==='auth') {
     const result=await auth(id,{email:String(values.get('email')).trim(),password:values.get('password')});
     if (result.access_token) {
@@ -950,8 +1005,9 @@ function loadPage() {
   page=Object.hasOwn(pages,key)?key:'heute';
   render();
 }
+const recoveryOpened=openRecoveryCallback();
 const callback=new URLSearchParams(location.hash.slice(1));
-if (callback.get('access_token')) {
+if (!recoveryOpened && callback.get('access_token')) {
   const token=callback.get('access_token');
   try {
     const segment=token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
@@ -962,12 +1018,12 @@ if (callback.get('access_token')) {
   } catch { toast('Der Bestätigungslink konnte nicht gelesen werden.'); }
 }
 if (theme) document.documentElement.dataset.theme=theme;
-window.addEventListener('hashchange',()=>{ loadPage(); window.scrollTo(0,0); });
+window.addEventListener('hashchange',()=>{ openRecoveryCallback(); loadPage(); window.scrollTo(0,0); });
 window.addEventListener('online',()=>{ render(); void store.sync(); });
 window.addEventListener('offline',render);
 document.addEventListener('visibilitychange',()=>{ if (!document.hidden) { void store.sync(); checkReminders(); } });
 loadPage();
 if (!store.timer) void store.start();
-if (inviteParam) { if (session) familyModal('family-join'); else authModal(); }
+if (!recoveryOpened && inviteParam) { if (session) familyModal('family-join'); else authModal(); }
 setInterval(checkReminders,30000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(error=>console.warn('Service Worker:',error.message));
