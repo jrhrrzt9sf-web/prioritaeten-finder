@@ -51,3 +51,11 @@ nav a { flex: 0 1 120px; min-width: 0; overflow-wrap: normal; }
   #print-sheet h1 { font-size: 21pt; }
   #print-sheet li { break-inside: avoid; margin-block: 0.35em; }
 }
+
+.password-field { display: grid; gap: 5px; }
+.password-input {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+.password-input > button { padding-inline: 8px; }

@@ -344,6 +344,13 @@ function finder() {
     levels('Geistige Belastbarkeit','mental')+field('Aktueller Ort','place')+numeric('Verfügbares Budget (€)','estimate','','step="0.01"')+
     '<label>Prioritätenbereich<select name="scope">'+scopeOptions(scope)+'</select></label></div><button class="primary">Aufgaben anzeigen</button></form><div class="spaced" id="finder-results"></div>');
 }
+function passwordField(label,name,autocomplete='new-password') {
+  const id='auth-'+name;
+  return '<div class="password-field"><label for="'+id+'">'+h(label)+'</label>'+
+    '<div class="password-input"><input id="'+id+'" name="'+name+'" type="password" required minlength="8" autocomplete="'+autocomplete+'">'+
+    '<button type="button" class="quiet" data-password-toggle aria-controls="'+id+'" data-field-label="'+h(label)+'" aria-label="'+
+    h(label)+' anzeigen">Anzeigen</button></div></div>';
+}
 function authModal(mode='login') {
   if (mode==='forgot') {
     modal('Passwort vergessen','<form data-form="forgot">'+
@@ -354,7 +361,7 @@ function authModal(mode='login') {
   }
   modal(mode==='login'?'Anmelden':'Konto erstellen','<form data-form="auth:'+mode+'">'+
     field('E-Mail-Adresse','email','','email','required autocomplete="email"')+
-    field('Passwort','password','','password','required minlength="8" autocomplete="'+(mode==='login'?'current-password':'new-password')+'"')+
+    passwordField('Passwort','password',mode==='login'?'current-password':'new-password')+
     '<button class="primary">'+(mode==='login'?'Anmelden':'Registrieren')+'</button></form><div class="actions spaced">'+
     button(mode==='login'?'Konto erstellen':'Zur Anmeldung','auth:'+(mode==='login'?'signup':'login'))+
     (mode==='login'?button('Passwort vergessen','auth:forgot','quiet'):'')+'</div>');
@@ -369,8 +376,8 @@ function openRecoveryCallback() {
   recoveryToken = !failed && token ? token : undefined;
   if (recoveryToken) {
     modal('Neues Passwort festlegen','<form data-form="reset">'+
-      field('Neues Passwort','password','','password','required minlength="8" autocomplete="new-password"')+
-      field('Neues Passwort bestätigen','confirm','','password','required minlength="8" autocomplete="new-password"')+
+      passwordField('Neues Passwort','password')+
+      passwordField('Neues Passwort bestätigen','confirm')+
       '<button class="primary">Passwort speichern</button></form>');
   } else {
     modal('Link abgelaufen','<p>Fordere einen neuen Link zum Zurücksetzen deines Passworts an.</p><div class="spaced">'+
@@ -949,6 +956,15 @@ async function submit(kind, values, format) {
 
 let busy=false;
 document.addEventListener('click',async event=>{
+  const toggle=event.target.closest('button[data-password-toggle]');
+  if (toggle) {
+    const input=document.getElementById(toggle.getAttribute('aria-controls'));
+    const visible=input.type==='password';
+    input.type=visible?'text':'password';
+    toggle.textContent=visible?'Ausblenden':'Anzeigen';
+    toggle.setAttribute('aria-label',toggle.dataset.fieldLabel+(visible?' ausblenden':' anzeigen'));
+    return;
+  }
   const target=event.target.closest('button[data-action]');
   if (!target || busy) return;
   if (target.dataset.action==='subtask-remove') { target.closest('.subtask').remove(); return; }
