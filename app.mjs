@@ -176,7 +176,12 @@ function comparePage() {
       '<div class="actions">'+button('Beide gleich wichtig','vote:=','quiet')+button('Rückgängig','undo')+button('Pausieren','compare-pause')+'</div></section>';
   } else if (compareRunning && tied) {
     content='<section class="card stack"><p class="eyebrow">Eisenhower · Punktgleichstand</p><h2>'+h(tied.task.data.title)+'</h2><form data-form="eisen:'+h(tied.task.id)+'">'+
-      ['Ist die Aufgabe wichtig?','Ist die Aufgabe dringend?'].map((q,i) => '<fieldset><legend>'+q+'</legend><label class="inline"><input name="q'+i+'" type="radio" value="yes" required> Ja</label><label class="inline"><input name="q'+i+'" type="radio" value="no" required> Nein</label></fieldset>').join('')+
+      ['Ist die Aufgabe wichtig?','Ist die Aufgabe dringend?'].map((question,index) =>
+        '<fieldset><legend>'+question+'</legend><div class="eisen-choices">'+
+        [['yes','Ja'],['no','Nein']].map(([value,label]) =>
+          '<label class="eisen-choice"><input name="q'+index+'" type="radio" value="'+value+'" required><span>'+label+'</span></label>'
+        ).join('')+'</div></fieldset>'
+      ).join('')+
       '<div class="actions"><button class="primary">Bewertung speichern</button>'+button('Pausieren','compare-pause')+button('Letzten Paarvergleich rückgängig','undo')+'</div></form></section>';
   } else if (compareRunning) {
     content='<section class="card stack"><h2>Vergleich abgeschlossen</h2><p class="muted">Die Rangfolge steht unten. Aufgaben mit gleichen Punkten und gleichem Eisenhower-Ergebnis teilen sich den Rang.</p><div class="actions">'+button('Zur Übersicht','compare-pause','quiet')+button('Letzten Paarvergleich rückgängig','undo')+'</div></section>';
