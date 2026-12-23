@@ -232,20 +232,36 @@ function profile() {
     '<div class="card stack"><h2>Statistik</h2><p><strong>'+done.length+'</strong> erledigt · <strong>'+done.filter(t=>t.data.completedAt?.slice(0,10)>=start).length+'</strong> in den letzten sieben Tagen</p></div>'+
     '<div class="card stack"><h2>Datensicherung</h2><div class="actions">'+button('JSON sichern','backup')+button('JSON wiederherstellen','import')+button('Exportieren','export')+'</div></div></aside></div>';
 }
+let lastCompareMarkup;
 function render() {
   const activeElement=document.activeElement;
   const focusId=activeElement?.closest('#main') && activeElement.id;
   const quickValue=$('#quick')?.value || '';
+  const eisenForm=$('#main form[data-form^="eisen:"]');
+  const eisenAnswers=eisenForm ? new FormData(eisenForm) : null;
   const selection=focusId==='search' ? activeElement.selectionStart : null;
   $('#account').innerHTML='<div class="actions"><span class="account-label">'+h(store.demo?'Beispielmodus':store.families.find(f=>f.id===store.family)?.name || 'Mein Konto')+'</span>'+
     button(store.demo?'Anmelden':(peopleName(store.user)==='Familienmitglied'?'Profil':peopleName(store.user)),store.demo?'auth':'go:profil','quiet')+'</div>';
   $('#nav').innerHTML=Object.entries(pages).map(([key,title])=>'<a href="#'+key+'" '+(page===key?'aria-current="page"':'')+'>'+svg(key)+h(title)+'</a>').join('');
   if (!store.demo && !store.family && page!=='profil') {
+    lastCompareMarkup=undefined;
     $('#main').innerHTML=heading('Dein Familienbereich')+'<section class="card stack"><p class="muted">Erstelle einen Familienbereich oder tritt mit einer Einladung bei.</p><div class="actions">'+button('Familie erstellen','family-new','primary')+button('Einladung annehmen','family-join')+'</div>'+(store.error?'<p class="notice">'+h(store.error)+'</p>':'')+'</section>';
     return;
   }
-  $('#main').innerHTML=({heute:today,listen:listPage,vergleich:comparePage,kalender:calendarPage,profil:profile}[page])();
+  const markup=({heute:today,listen:listPage,vergleich:comparePage,kalender:calendarPage,profil:profile}[page])();
+  if (page==='vergleich' && markup===lastCompareMarkup) return;
+  lastCompareMarkup=page==='vergleich' ? markup : undefined;
+  $('#main').innerHTML=markup;
   if ($('#quick')) $('#quick').value=quickValue;
+  const nextEisenForm=$('#main form[data-form^="eisen:"]');
+  if (nextEisenForm && nextEisenForm.dataset.form===eisenForm?.dataset.form) {
+    for (const input of nextEisenForm.querySelectorAll('input[type="radio"]')) {
+      input.checked=eisenAnswers.get(input.name)===input.value;
+      if (eisenForm.contains(activeElement) && input.name===activeElement.name && input.value===activeElement.value) {
+        input.focus({preventScroll:true});
+      }
+    }
+  }
   if (focusId && $('#'+CSS.escape(focusId))) {
     const next=$('#'+CSS.escape(focusId));
     next.focus({preventScroll:true});

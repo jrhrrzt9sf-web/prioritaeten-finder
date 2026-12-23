@@ -223,7 +223,10 @@ await run(`{
   cache.rows=cache.rows.filter(row=>row===comparison || ['a','b'].includes(row.id));
   localStorage.setItem('pf-demo',JSON.stringify(cache));
 }`);
-await c('Page.navigate',{url:new URL('#vergleich',front).href});
+await action('close');
+await click('a[href="#vergleich"]');
+await wait('location.hash==="#vergleich"');
+await wait(exists('[data-action="compare-start"]'));
 await c('Page.reload',{ignoreCache:false});
 await wait(exists('[data-action="compare-start"]'));
 await action('compare-start');
@@ -231,7 +234,21 @@ await wait(exists('.eisen-choices'));
 assert.equal(await run('[...document.querySelectorAll(".eisen-choice")].every(choice=>choice.getBoundingClientRect().height>=56)'),true);
 assert.equal(await run('document.querySelector("form[data-form^=eisen]").checkValidity()'),false);
 await click('.eisen-choices label:has(input[name=q0][value=yes]) span');
+await run('window.eisenInput=document.querySelector("input[name=q0]:checked"); window.dispatchEvent(new Event("offline")); true');
+assert.equal(await run('document.querySelector("input[name=q0]:checked")===window.eisenInput'),true);
+assert.equal(await run('document.querySelector("input[name=q1]:checked")'),null);
 await click('.eisen-choices label:has(input[name=q1][value=no]) span');
+await run(`(async () => {
+  const {Store}=await import('./store.mjs');
+  const visible=Store.prototype.visible;
+  Store.prototype.visible=function() {
+    return visible.call(this).map(row=>row.id==='a' ? {...row,data:{...row.data,title:row.data.title+' (aktualisiert)'}} : row);
+  };
+  window.dispatchEvent(new Event("online"));
+  Store.prototype.visible=visible;
+})()`);
+assert.equal(await run('document.querySelector("input[name=q0]:checked")===window.eisenInput'),false);
+assert.match(await run('document.querySelector("main").textContent'),/aktualisiert/);
 assert.equal(await run('document.querySelector("input[name=q0]:checked").value'),'yes');
 assert.equal(await run('document.querySelector("input[name=q1]:checked").value'),'no');
 await submit('form[data-form^=eisen]');

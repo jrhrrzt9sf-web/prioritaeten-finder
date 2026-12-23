@@ -1,1 +1,1 @@
-globalThis.PF_VERSION = '2.3.2';
+globalThis.PF_VERSION = '2.3.3';
